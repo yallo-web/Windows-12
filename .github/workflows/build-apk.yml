@@ -19,32 +19,37 @@ jobs:
             echo "Распаковываю $ZIP"
             unzip -q "$ZIP" -d "$RUNNER_TEMP/proj"
           else
-            echo "zip не найден, использую файлы репозитория"
             cp -r . "$RUNNER_TEMP/proj/"
           fi
           SETTINGS=$(find "$RUNNER_TEMP/proj" -name 'settings.gradle*' | head -1)
           if [ -z "$SETTINGS" ]; then
             echo "::error::Android-проект (settings.gradle) не найден"
-            find "$RUNNER_TEMP/proj" -maxdepth 3 | head -50
             exit 1
           fi
           DIR=$(dirname "$SETTINGS")
           echo "Android-проект: $DIR"
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-java@v4
+      - name: Установить Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.5
+      - name: Установить Gradle 8.5 и принять лицензии Android SDK
+        run: |
+          set -x
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.5-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.5/bin" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Сборка APK
-        run: gradle -p "${{ steps.find.outputs.dir }}" assembleDebug --stacktrace --no-daemon
+        run: |
+          java -version
+          gradle --version
+          gradle -p "${{ steps.find.outputs.dir }}" assembleDebug --stacktrace --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
