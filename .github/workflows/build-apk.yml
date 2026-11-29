@@ -1,0 +1,52 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Распаковать zip с проектом
+        id: find
+        run: |
+          mkdir -p "$RUNNER_TEMP/proj"
+          ZIP=$(find . -maxdepth 2 -iname '*.zip' -not -path './.git/*' | head -1)
+          if [ -n "$ZIP" ]; then
+            echo "Распаковываю $ZIP"
+            unzip -q "$ZIP" -d "$RUNNER_TEMP/proj"
+          else
+            echo "zip не найден, использую файлы репозитория"
+            cp -r . "$RUNNER_TEMP/proj/"
+          fi
+          SETTINGS=$(find "$RUNNER_TEMP/proj" -name 'settings.gradle*' | head -1)
+          if [ -z "$SETTINGS" ]; then
+            echo "::error::Android-проект (settings.gradle) не найден"
+            find "$RUNNER_TEMP/proj" -maxdepth 3 | head -50
+            exit 1
+          fi
+          DIR=$(dirname "$SETTINGS")
+          echo "Android-проект: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.5
+
+      - name: Сборка APK
+        run: gradle -p "${{ steps.find.outputs.dir }}" assembleDebug --stacktrace --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows12-apk
+          path: ${{ steps.find.outputs.dir }}/app/build/outputs/apk/debug/*.apk
